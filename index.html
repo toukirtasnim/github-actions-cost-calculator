@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitHub Actions Cost Calculator — paste your workflow YAML, get the monthly bill</title>
+<meta name="description" content="Free GitHub Actions cost calculator: paste your .github/workflows YAML and get the monthly bill — matrix expansion, cron schedules, runner rates, included compute and per-job rounding waste.">
+<link rel="canonical" href="https://toukirtasnim.github.io/github-actions-cost-calculator/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="GitHub Actions Cost Calculator — paste your workflow YAML, get the monthly bill">
+<meta property="og:description" content="Free GitHub Actions cost calculator: paste your .github/workflows YAML and get the monthly bill — matrix expansion, cron schedules, runner rates, included compute and per-job rounding waste.">
+<meta property="og:url" content="https://toukirtasnim.github.io/github-actions-cost-calculator/">
+<meta property="og:image" content="https://toukirtasnim.github.io/github-actions-cost-calculator/assets/hero.svg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="GitHub Actions Cost Calculator — paste your workflow YAML, get the monthly bill">
+<meta name="twitter:description" content="Free GitHub Actions cost calculator: paste your .github/workflows YAML and get the monthly bill — matrix expansion, cron schedules, runner rates, included compute and per-job rounding waste.">
+<meta name="twitter:image" content="https://toukirtasnim.github.io/github-actions-cost-calculator/assets/hero.svg">
+<style>
+  :root{--bg:#f6f7fb;--card:#fff;--ink:#161a2d;--muted:#5b6178;--line:#e2e5f0;--accent:#4f46e5;--accent2:#0e9f6e;--warn-bg:#fff8e6;--warn-line:#f0d48a}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:var(--bg);color:var(--ink);line-height:1.5}
+  main{max-width:1020px;margin:0 auto;padding:28px 18px 48px}
+  h1{font-size:2rem;margin:0 0 6px;letter-spacing:-.02em}
+  .sub{color:var(--muted);margin:0 0 20px;max-width:46rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+  h2{font-size:1.05rem;margin:0 0 12px}
+  textarea{width:100%;min-height:300px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.85rem;border:1px solid var(--line);border-radius:10px;padding:12px;background:#fbfbfe;color:var(--ink)}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+  button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:7px 14px;font-size:.9rem;cursor:pointer}
+  button:hover{border-color:var(--accent);color:var(--accent)}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+  label{display:block;font-size:.85rem;color:var(--muted)}
+  label span{display:block;margin-bottom:4px}
+  input,select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:8px;font-size:1rem;background:#fff;color:var(--ink)}
+  .check{display:flex;gap:8px;align-items:center;font-size:.95rem;color:var(--ink);padding-top:22px}
+  .check input{width:auto}
+  .headline{display:flex;flex-wrap:wrap;gap:24px;align-items:baseline}
+  .net{font-size:2.4rem;font-weight:800;letter-spacing:-.02em;color:var(--accent)}
+  .stat{font-size:.95rem;color:var(--muted)} .stat strong{color:var(--ink);display:block;font-size:1.1rem}
+  table{width:100%;border-collapse:collapse;font-size:.92rem}
+  th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+  th{color:var(--muted);font-weight:600;font-size:.82rem;text-transform:uppercase;letter-spacing:.04em}
+  td:last-child,th:last-child{text-align:right}
+  .free{color:var(--accent2);font-weight:600}
+  #warnings{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:14px;padding:14px 18px;margin-bottom:16px}
+  #warnings ul,#levers ul{margin:8px 0 0;padding-left:20px}
+  #staleness{background:var(--warn-bg);border:1px solid var(--warn-line);border-radius:10px;padding:10px 14px;margin-bottom:16px}
+  .hint{font-size:.85rem;color:var(--muted)}
+  footer{color:var(--muted);font-size:.88rem;margin-top:24px}
+  a{color:var(--accent)}
+  @media(max-width:640px){h1{font-size:1.55rem}.net{font-size:1.9rem}table{font-size:.82rem}}
+</style>
+</head>
+<body>
+<main>
+  <h1>GitHub Actions Cost Calculator</h1>
+  <p class="sub">Paste your actual <code>.github/workflows/*.yml</code> and get the monthly bill.
+  Matrix expansion, cron schedules, runner labels and per-job rounding-up waste are worked out for you.
+  Free, zero-install, nothing leaves your browser.</p>
+
+  <div id="staleness" hidden></div>
+
+  <section class="card">
+    <h2>1. Your workflow YAML</h2>
+    <div class="row" style="margin-bottom:10px">
+      <span class="hint">Load an example:</span>
+      <button type="button" data-example="matrix">CI matrix (push + PR)</button>
+      <button type="button" data-example="nightly">Nightly cron + manual</button>
+      <button type="button" data-example="edge">Edge cases (flags demo)</button>
+    </div>
+    <textarea id="yaml" spellcheck="false" aria-label="Workflow YAML"></textarea>
+    <p class="hint">Paste one workflow, or several separated by a line containing only <code>---</code>.
+    Your YAML is parsed locally and never uploaded. Anchors, <code>${{ }}</code> expressions, dynamic matrices
+    and reusable workflows cannot be resolved from YAML alone — they are flagged below, never silently counted.</p>
+  </section>
+
+  <section class="card">
+    <h2>2. Your numbers</h2>
+    <div class="grid">
+      <label><span>Average minutes per job</span><input id="avgMinutes" type="number" step="0.1" min="0" value="6.5"></label>
+      <label><span>Linux min/job (optional override)</span><input id="linuxMinutes" type="number" step="0.1" min="0" placeholder="= average"></label>
+      <label><span>Windows min/job (optional)</span><input id="windowsMinutes" type="number" step="0.1" min="0" placeholder="= average"></label>
+      <label><span>macOS min/job (optional)</span><input id="macosMinutes" type="number" step="0.1" min="0" placeholder="= average"></label>
+      <label><span>Push runs / month</span><input id="pushRuns" type="number" min="0" value="100"></label>
+      <label><span>Pull request runs / month</span><input id="prRuns" type="number" min="0" value="100"></label>
+      <label><span>Other / manual runs / month</span><input id="otherRuns" type="number" min="0" value="0"></label>
+      <label><span>Plan (included compute)</span>
+        <select id="plan">
+          <option value="free">GitHub Free — $12/month included</option>
+          <option value="pro">GitHub Pro — $18/month included</option>
+          <option value="team">GitHub Team — $18/month included</option>
+          <option value="enterprise">GitHub Enterprise Cloud — $300/month included</option>
+        </select>
+      </label>
+      <label class="check"><input id="publicRepo" type="checkbox"> Public repository (standard runners free)</label>
+    </div>
+    <p class="hint">Scheduled runs are counted from your cron expressions (30-day month, UTC).
+    Included compute is a dollar amount, not minutes — every runner draws it down at its own rate.
+    It is a shared pool, also drawn down by cloud sandbox and Copilot code review usage, so the offset
+    available to Actions may be less than the full amount.</p>
+    <div class="grid" style="margin-top:10px">
+      <label><span>Larger runner (manual estimate — labels are custom, YAML can't identify them)</span>
+        <select id="largerRunner">
+          <option value="">None</option>
+          <option value="linux-advanced-2">Linux Advanced 2-core — $0.006/min</option>
+          <option value="linux-4">Linux 4-core x64 — $0.012/min</option>
+          <option value="linux-8">Linux 8-core x64 — $0.022/min</option>
+          <option value="linux-16">Linux 16-core x64 — $0.042/min</option>
+          <option value="linux-32">Linux 32-core x64 — $0.082/min</option>
+          <option value="linux-64">Linux 64-core x64 — $0.162/min</option>
+          <option value="linux-96">Linux 96-core x64 — $0.252/min</option>
+          <option value="linux-2-arm">Linux 2-core arm64 — $0.005/min</option>
+          <option value="linux-4-arm">Linux 4-core arm64 — $0.008/min</option>
+          <option value="linux-8-arm">Linux 8-core arm64 — $0.014/min</option>
+          <option value="linux-16-arm">Linux 16-core arm64 — $0.026/min</option>
+          <option value="linux-32-arm">Linux 32-core arm64 — $0.050/min</option>
+          <option value="linux-64-arm">Linux 64-core arm64 — $0.098/min</option>
+          <option value="windows-4">Windows 4-core x64 — $0.022/min</option>
+          <option value="windows-8">Windows 8-core x64 — $0.042/min</option>
+          <option value="windows-16">Windows 16-core x64 — $0.082/min</option>
+          <option value="windows-32">Windows 32-core x64 — $0.162/min</option>
+          <option value="windows-64">Windows 64-core x64 — $0.322/min</option>
+          <option value="windows-96">Windows 96-core x64 — $0.552/min</option>
+          <option value="windows-2-arm">Windows 2-core arm64 — $0.008/min</option>
+          <option value="windows-4-arm">Windows 4-core arm64 — $0.014/min</option>
+          <option value="windows-8-arm">Windows 8-core arm64 — $0.026/min</option>
+          <option value="windows-16-arm">Windows 16-core arm64 — $0.050/min</option>
+          <option value="windows-32-arm">Windows 32-core arm64 — $0.098/min</option>
+          <option value="windows-64-arm">Windows 64-core arm64 — $0.194/min</option>
+          <option value="macos-12">macOS 12-core — $0.077/min</option>
+          <option value="macos-5-m2pro">macOS 5-core M2 Pro — $0.102/min</option>
+          <option value="linux-gpu">Linux 4-core GPU — $0.052/min</option>
+          <option value="windows-gpu">Windows 4-core GPU — $0.102/min</option>
+        </select>
+      </label>
+      <label><span>Larger-runner billable minutes / month</span><input id="largerMinutes" type="number" min="0" value="0"></label>
+    </div>
+    <p class="hint">Larger runners are billed even in public repositories and need GitHub Team or Enterprise Cloud.</p>
+  </section>
+
+  <div id="warnings" hidden></div>
+
+  <section class="card">
+    <h2>3. Your monthly bill</h2>
+    <div class="headline">
+      <div><div class="net" id="netCost">$0.00 / month</div><div class="hint">net, after included compute</div></div>
+      <div class="stat">Gross<strong id="grossCost">$0.00</strong></div>
+      <div class="stat">Included offset<strong id="includedOffset">−$0.00</strong></div>
+      <div class="stat">Billable minutes<strong id="billable">0</strong></div>
+      <div class="stat">Rounding-up waste<strong id="waste">0</strong></div>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button type="button" class="primary" id="copySummary">Copy summary</button>
+      <button type="button" id="copyLink">Copy shareable link (inputs only)</button>
+    </div>
+    <p class="hint">The shareable link carries your numeric inputs, not your YAML — paste the YAML again on the other side.</p>
+  </section>
+
+  <section class="card">
+    <h2>By operating system</h2>
+    <table id="osTable">
+      <thead><tr><th>OS</th><th>Billable minutes</th><th>Gross cost</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="card">
+    <h2>By job</h2>
+    <table id="jobTable">
+      <thead><tr><th>Workflow / job</th><th>Runner</th><th>Jobs/run</th><th>Runs/mo</th><th>Billable min</th><th>Rate</th><th>Gross cost</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="card" id="levers" hidden></section>
+
+  <footer>
+    <p>Rates verified <span id="verifiedDate">2026-12-19</span> against
+    <a href="https://docs.github.com/en/billing/reference/actions-runner-pricing">GitHub Docs — Actions runner pricing</a> and
+    <a href="https://docs.github.com/en/billing/concepts/product-billing/github-actions">GitHub Actions billing</a>.
+    Linux 2-core $0.006/min, Windows $0.010/min, macOS $0.062/min. GitHub rounds each job up to the nearest minute.
+    Artifact/cache storage is not modelled. No trackers, no CDN — three small files run it:
+    <code>index.html</code>, <code>app.js</code> and <code>pricing.js</code>.</p>
+  </footer>
+</main>
+<script src="pricing.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
